@@ -9,10 +9,10 @@ M.config = {
 	border = "rounded",
 	cache = true,
 	highlights = {
-		ExplNormal = { link = "NormalFloat" },
-		ExplBorder = { link = "FloatBorder" },
-		ExplTitle = { link = "FloatTitle" },
-		ExplFooter = { link = "FloatFooter" },
+		CueNormal = { link = "NormalFloat" },
+		CueBorder = { link = "FloatBorder" },
+		CueTitle = { link = "FloatTitle" },
+		CueFooter = { link = "FloatFooter" },
 	},
 	system_prompt = [[Explain the selected text. Be plain, direct, and concise.
 Format:
@@ -51,7 +51,7 @@ local state = {
 }
 
 local function cache_dir()
-	return vim.fn.stdpath("cache") .. "/expl"
+	return vim.fn.stdpath("cache") .. "/cue"
 end
 
 local function cache_path(key)
@@ -194,7 +194,7 @@ local function win_opts(srow, erow, height)
 		height = height,
 		style = "minimal",
 		border = cfg.border,
-		title = " expl ",
+		title = " cue ",
 		title_pos = "left",
 		footer = " q close ",
 		footer_pos = "right",
@@ -241,7 +241,7 @@ local function set_chrome(title, footer)
 end
 
 local function idle_chrome(cached)
-	set_chrome(" expl ", cached and " cached · r refresh · f ask · q close " or " f ask · q close ")
+	set_chrome(" cue ", cached and " cached · r refresh · f ask · q close " or " f ask · q close ")
 end
 
 local function start_spinner()
@@ -253,7 +253,7 @@ local function start_spinner()
 		80,
 		vim.schedule_wrap(function()
 			i = i % #frames + 1
-			set_chrome((" expl %s "):format(frames[i]), " q close ")
+			set_chrome((" cue %s "):format(frames[i]), " q close ")
 		end)
 	)
 end
@@ -395,7 +395,7 @@ function M.follow_up()
 		return
 	end
 	state.asking = true
-	vim.ui.input({ prompt = "Ask expl: " }, function(question)
+	vim.ui.input({ prompt = "Ask cue: " }, function(question)
 		state.asking = false
 		if not (state.win and vim.api.nvim_win_is_valid(state.win)) then
 			return
@@ -433,7 +433,7 @@ end
 
 function M.explain()
 	if vim.fn.executable(M.config.cmd) == 0 then
-		vim.notify("expl: `" .. M.config.cmd .. "` not found in PATH", vim.log.levels.ERROR)
+		vim.notify("cue: `" .. M.config.cmd .. "` not found in PATH", vim.log.levels.ERROR)
 		return
 	end
 	close()
@@ -457,7 +457,7 @@ function M.explain()
 	vim.wo[state.win].linebreak = true
 	vim.wo[state.win].conceallevel = 2
 	vim.wo[state.win].winhighlight =
-		"Normal:ExplNormal,NormalFloat:ExplNormal,FloatBorder:ExplBorder,FloatTitle:ExplTitle,FloatFooter:ExplFooter"
+		"Normal:CueNormal,NormalFloat:CueNormal,FloatBorder:CueBorder,FloatTitle:CueTitle,FloatFooter:CueFooter"
 	pcall(vim.treesitter.start, state.buf, "markdown")
 	state.prompt, state.cache_key = prompt, key
 
@@ -489,7 +489,7 @@ function M.explain()
 	ask_claude(prompt)
 end
 
-local ns = vim.api.nvim_create_namespace("expl_write")
+local ns = vim.api.nvim_create_namespace("cue_write")
 local writing = nil
 
 local function is_blank(buf, row)
@@ -606,14 +606,14 @@ local function start_writing(buf, row, request)
 				return
 			end
 			i = i % #frames + 1
-			w.virt_text = { { (" %s expl writing · <C-c> stop"):format(frames[i]), "Comment" } }
+			w.virt_text = { { (" %s cue writing · <C-c> stop"):format(frames[i]), "Comment" } }
 			local pos = vim.api.nvim_buf_get_extmark_by_id(buf, ns, w.mark, {})
 			if pos[1] then
 				vim.api.nvim_buf_set_extmark(buf, ns, pos[1], 0, { id = w.mark, virt_text = w.virt_text })
 			end
 		end)
 	)
-	vim.keymap.set("n", "<C-c>", stop_writing, { buffer = buf, nowait = true, desc = "Stop expl writing" })
+	vim.keymap.set("n", "<C-c>", stop_writing, { buffer = buf, nowait = true, desc = "Stop cue writing" })
 
 	w.job = spawn({
 		stdin = build_write_prompt(buf, row, request),
@@ -632,7 +632,7 @@ local function start_writing(buf, row, request)
 		on_error = function(msg)
 			if writing == w then
 				w.failed = true
-				vim.notify("expl: " .. msg, vim.log.levels.ERROR)
+				vim.notify("cue: " .. msg, vim.log.levels.ERROR)
 			end
 		end,
 		on_exit = function(res)
@@ -644,9 +644,9 @@ local function start_writing(buf, row, request)
 			end
 			stop_writing()
 			if res.code ~= 0 and not w.failed then
-				vim.notify(("expl: claude exited with %d\n%s"):format(res.code, res.stderr or ""), vim.log.levels.ERROR)
+				vim.notify(("cue: claude exited with %d\n%s"):format(res.code, res.stderr or ""), vim.log.levels.ERROR)
 			elseif not w.inserted and not w.failed then
-				vim.notify("expl: Claude didn't write any code", vim.log.levels.WARN)
+				vim.notify("cue: Claude didn't write any code", vim.log.levels.WARN)
 			end
 		end,
 	})
@@ -654,16 +654,16 @@ end
 
 function M.write()
 	if vim.fn.executable(M.config.cmd) == 0 then
-		vim.notify("expl: `" .. M.config.cmd .. "` not found in PATH", vim.log.levels.ERROR)
+		vim.notify("cue: `" .. M.config.cmd .. "` not found in PATH", vim.log.levels.ERROR)
 		return
 	end
 	if writing then
-		vim.notify("expl: already writing (<C-c> to stop)", vim.log.levels.WARN)
+		vim.notify("cue: already writing (<C-c> to stop)", vim.log.levels.WARN)
 		return
 	end
 	local buf, win = vim.api.nvim_get_current_buf(), vim.api.nvim_get_current_win()
 	if not vim.bo[buf].modifiable then
-		vim.notify("expl: buffer isn't modifiable", vim.log.levels.ERROR)
+		vim.notify("cue: buffer isn't modifiable", vim.log.levels.ERROR)
 		return
 	end
 	local row = vim.api.nvim_win_get_cursor(win)[1] - 1
@@ -678,7 +678,7 @@ function M.write()
 		height = 1,
 		style = "minimal",
 		border = M.config.border,
-		title = " expl write ",
+		title = " cue write ",
 		title_pos = "left",
 		footer = " ⏎ write · <C-c> cancel ",
 		footer_pos = "right",
@@ -686,7 +686,7 @@ function M.write()
 	vim.wo[iwin].wrap = true
 	vim.wo[iwin].linebreak = true
 	vim.wo[iwin].winhighlight =
-		"Normal:ExplNormal,NormalFloat:ExplNormal,FloatBorder:ExplBorder,FloatTitle:ExplTitle,FloatFooter:ExplFooter"
+		"Normal:CueNormal,NormalFloat:CueNormal,FloatBorder:CueBorder,FloatTitle:CueTitle,FloatFooter:CueFooter"
 	vim.cmd.startinsert()
 
 	local function cancel()
@@ -736,7 +736,7 @@ end
 
 function M.clear_cache()
 	vim.fn.delete(cache_dir(), "rf")
-	vim.notify("expl: cache cleared")
+	vim.notify("cue: cache cleared")
 end
 
 function M.setup(opts)
@@ -751,20 +751,20 @@ function M.setup(opts)
 	end
 	set_hl()
 	vim.api.nvim_create_autocmd("ColorScheme", {
-		group = vim.api.nvim_create_augroup("expl_hl", { clear = true }),
+		group = vim.api.nvim_create_augroup("cue_hl", { clear = true }),
 		callback = set_hl,
 	})
 	vim.api.nvim_create_autocmd("VimLeavePre", {
-		group = vim.api.nvim_create_augroup("expl_sessions", { clear = true }),
+		group = vim.api.nvim_create_augroup("cue_sessions", { clear = true }),
 		callback = function()
 			delete_sessions(state.sessions)
 		end,
 	})
-	vim.api.nvim_create_user_command("Expl", function()
+	vim.api.nvim_create_user_command("Cue", function()
 		M.explain()
 	end, { range = true, desc = "Explain selection" })
-	vim.api.nvim_create_user_command("ExplWrite", M.write, { desc = "Write code at the cursor" })
-	vim.api.nvim_create_user_command("ExplClearCache", M.clear_cache, { desc = "Delete cached explanations" })
+	vim.api.nvim_create_user_command("CueWrite", M.write, { desc = "Write code at the cursor" })
+	vim.api.nvim_create_user_command("CueClearCache", M.clear_cache, { desc = "Delete cached explanations" })
 end
 
 return M

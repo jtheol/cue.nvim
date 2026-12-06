@@ -1,13 +1,13 @@
-# expl.nvim
+# cue.nvim
 
-**expl** explains the code you select with Claude. The explanation appears in a popup next to the selection. Read it, press `q`, and carry on.
+**cue** explains the code you select with Claude. The explanation appears in a popup next to the selection. Read it, press `q`, and carry on.
 
 It runs your installed [Claude Code](https://claude.com/claude-code) CLI, so it uses your existing Claude subscription. You don't need an API key.
 
 ## Usage
 
 1. Select some code in visual mode (`v`, `V` or `<C-v>`).
-2. Press `<leader>ce`, or run `:Expl` to explain your last selection.
+2. Press `<leader>ce`, or run `:Cue` to explain your last selection.
 3. A popup opens next to the selection, and the explanation appears as Claude writes it.
 4. In the popup:
 
@@ -17,13 +17,27 @@ It runs your installed [Claude Code](https://claude.com/claude-code) CLI, so it 
 | `r` | Refresh: ignore the cached answer and ask Claude again |
 | `q` / `<Esc>` | Close (moving to another window closes it too) |
 
-`:ExplClearCache` deletes all cached explanations.
+`:CueClearCache` deletes all cached explanations.
+
+### Writing code
+
+1. Put the cursor where the code should go, in normal mode.
+2. Press `<leader>cw`, or run `:CueWrite`. A chat box opens under the cursor.
+3. Describe the code you want and press `<CR>` (`<S-CR>` adds a new line, `<C-c>` cancels).
+4. Claude writes the code into the buffer as it goes, and a spinner shows at the end of the last line it wrote.
+
+- On a **blank line**, the code replaces that line. On a line with code, it goes **below** it.
+- Claude sees up to 200 lines on each side of the cursor (`write_context_lines`) and matches the file's indentation and style.
+- Press `<C-c>` in normal mode to stop it early.
+- One `u` undoes everything it wrote.
+- If Claude wraps its answer in a Markdown code fence, the fence is dropped, along with anything written after the closing fence.
+- Write requests aren't cached and don't save Claude sessions (`--no-session-persistence`).
 
 ## What it does, step by step
 
 ### 1. Reads the selection
 
-`get_selection()` reads the selected text with `vim.fn.getregion()`, so character-wise, line-wise and block-wise selections all work. When it's run from `:Expl` (after visual mode has ended), it uses the `'<` and `'>` marks instead.
+`get_selection()` reads the selected text with `vim.fn.getregion()`, so character-wise, line-wise and block-wise selections all work. When it's run from `:Cue` (after visual mode has ended), it uses the `'<` and `'>` marks instead.
 
 ### 2. Builds the prompt
 
@@ -58,7 +72,7 @@ It runs the `claude` CLI in the background with `vim.system()`, so the editor ne
 ```sh
 claude -p \
   --output-format stream-json --verbose --include-partial-messages \
-  --system-prompt "<expl prompt>" \
+  --system-prompt "<cue prompt>" \
   --tools "" \
   --strict-mcp-config \
   --setting-sources "" \
@@ -70,7 +84,7 @@ claude -p \
 | --- | --- |
 | `-p` | Non-interactive mode: read the prompt from stdin, print the answer, exit |
 | `--output-format stream-json --include-partial-messages` | Emit the answer in small pieces, so the popup fills in as Claude writes |
-| `--system-prompt` | Replace Claude Code's default coding-agent prompt with expl's short "explain" prompt |
+| `--system-prompt` | Replace Claude Code's default coding-agent prompt with cue's short "explain" prompt |
 | `--tools ""` | No tools: Claude can't read files, run commands or edit anything |
 | `--strict-mcp-config` | Don't load any of your MCP servers |
 | `--setting-sources ""` | Ignore your Claude Code settings, hooks and project config |
@@ -81,21 +95,21 @@ The CLI runs from Neovim's cache folder rather than your project, so it doesn't 
 
 ### 5. Shows the answer as it arrives
 
-The CLI prints one JSON event per line. expl keeps any half-received line until the rest arrives, then reads each complete line:
+The CLI prints one JSON event per line. cue keeps any half-received line until the rest arrives, then reads each complete line:
 
 - `text_delta` events: the text is added to the end of the popup (`append()`)
 - a `result` event with `is_error`: the error message is shown in the popup
 - if the CLI exits with an error before any text arrived, its exit code and error output are shown
 
-While Claude is working, the title shows a spinner (` expl ⠋ `). It changes back to ` expl ` when the answer is complete.
+While Claude is working, the title shows a spinner (` cue ⠋ `). It changes back to ` cue ` when the answer is complete.
 
 ### 6. Caches the answer
 
-Each finished explanation is saved to `stdpath("cache")/expl/<hash>.md`. The hash covers the selected code, the filetype, the model and the system prompt, but not the surrounding lines, so the same code gets the same answer even after nearby edits. Explaining identical code again shows the saved answer instantly, with no request to Claude, and the footer says `cached · r refresh`. Errors and cancelled answers are never cached, and follow-ups aren't either. Set `cache = false` to turn it off.
+Each finished explanation is saved to `stdpath("cache")/cue/<hash>.md`. The hash covers the selected code, the filetype, the model and the system prompt, but not the surrounding lines, so the same code gets the same answer even after nearby edits. Explaining identical code again shows the saved answer instantly, with no request to Claude, and the footer says `cached · r refresh`. Errors and cancelled answers are never cached, and follow-ups aren't either. Set `cache = false` to turn it off.
 
 ### 7. Follow-up questions
 
-Press `f` and type a question. expl adds it to the popup under a `---` line and sends it with `--resume <session-id>`, using the session ID from the CLI's first `init` event. Claude sees the whole conversation, including the code.
+Press `f` and type a question. cue adds it to the popup under a `---` line and sends it with `--resume <session-id>`, using the session ID from the CLI's first `init` event. Claude sees the whole conversation, including the code.
 
 If the explanation came from the cache, there's no session yet. The first follow-up then starts a new one that includes the original prompt and the cached answer, so Claude still knows what "it" said.
 
@@ -118,10 +132,10 @@ Each piece of streamed text checks that it belongs to the current request, so la
 
 | Group | Colors | Default |
 | --- | --- | --- |
-| `ExplNormal` | text and background | `NormalFloat` |
-| `ExplBorder` | border | `FloatBorder` |
-| `ExplTitle` | title | `FloatTitle` |
-| `ExplFooter` | "q to close" footer | `FloatFooter` |
+| `CueNormal` | text and background | `NormalFloat` |
+| `CueBorder` | border | `FloatBorder` |
+| `CueTitle` | title | `FloatTitle` |
+| `CueFooter` | "q to close" footer | `FloatFooter` |
 
 A group you set in `highlights` replaces its default completely. The groups are reapplied on every `ColorScheme` event, so switching themes doesn't reset them.
 
@@ -130,7 +144,7 @@ A group you set in `highlights` replaces its default completely. The groups are 
 Defaults:
 
 ```lua
-require("expl").setup({
+require("cue").setup({
   cmd = "claude",          -- path to the Claude Code CLI
   model = "sonnet",        -- any `claude --model` value; nil = your CLI default
   context_lines = 40,      -- lines of context sent on each side of the selection
@@ -139,38 +153,41 @@ require("expl").setup({
   border = "rounded",      -- "single", "double", "solid", "none", ...
   cache = true,            -- reuse answers for identical code
   highlights = {
-    ExplNormal = { link = "NormalFloat" },
-    ExplBorder = { link = "FloatBorder" },
-    ExplTitle  = { link = "FloatTitle" },
-    ExplFooter = { link = "FloatFooter" },
+    CueNormal = { link = "NormalFloat" },
+    CueBorder = { link = "FloatBorder" },
+    CueTitle  = { link = "FloatTitle" },
+    CueFooter = { link = "FloatFooter" },
   },
   system_prompt = [[ ... ]],
+  write_context_lines = 200, -- lines of context sent on each side of the cursor when writing
+  write_prompt = [[ ... ]],  -- system prompt for :CueWrite
 })
 ```
 
-Installed with lazy.nvim from a local folder (see `lua/plugins/expl.lua`):
+Installed with lazy.nvim from a local folder (see `lua/plugins/cue.lua`):
 
 ```lua
 {
-  name = "expl",
-  dir = vim.fn.stdpath("config") .. "/expl.nvim",
+  name = "cue",
+  dir = vim.fn.stdpath("config") .. "/cue.nvim",
   opts = {
     highlights = {
-      ExplNormal = { fg = "#ededed", bg = "#1f1f1f" },
-      ExplBorder = { fg = "#52a8ff", bg = "#1f1f1f" },
-      ExplTitle  = { fg = "#c472fb", bg = "#1f1f1f", bold = true },
-      ExplFooter = { fg = "#676767", bg = "#1f1f1f", italic = true },
+      CueNormal = { fg = "#ededed", bg = "#1f1f1f" },
+      CueBorder = { fg = "#52a8ff", bg = "#1f1f1f" },
+      CueTitle  = { fg = "#c472fb", bg = "#1f1f1f", bold = true },
+      CueFooter = { fg = "#676767", bg = "#1f1f1f", italic = true },
     },
   },
   keys = {
-    { "<leader>ce", function() require("expl").explain() end, mode = "x", desc = "Explain selection (expl)" },
+    { "<leader>ce", function() require("cue").explain() end, mode = "x", desc = "Explain selection (cue)" },
+    { "<leader>cw", function() require("cue").write() end, mode = "n", desc = "Write code at cursor (cue)" },
   },
 }
 ```
 
 ## Requirements
 
-Run `:checkhealth expl` to check all of these. Full docs are in `:h expl`.
+Run `:checkhealth cue` to check all of these. Full docs are in `:h cue`.
 
 - Neovim 0.10 or newer (needs `vim.fn.getregion`, `vim.system` and `nvim_win_text_height`)
 - the `claude` CLI on your `PATH`, signed in to your Claude account

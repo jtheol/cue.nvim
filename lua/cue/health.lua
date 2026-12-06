@@ -15,7 +15,7 @@ local function check_claude(cfg)
   if vim.fn.executable(cfg.cmd) == 0 then
     health.error(("`%s` not found in PATH"):format(cfg.cmd), {
       "Install Claude Code: https://claude.com/claude-code",
-      "Or point `cmd` at the binary in expl's setup()",
+      "Or point `cmd` at the binary in cue's setup()",
     })
     return
   end
@@ -75,24 +75,24 @@ local function check_cache(cfg)
     health.info("Cache is off (`cache = false`)")
     return
   end
-  local dir = vim.fn.stdpath("cache") .. "/expl"
+  local dir = vim.fn.stdpath("cache") .. "/cue"
   local files = vim.fn.glob(dir .. "/*.md", false, true)
   health.ok(("Cache is on: %d explanation(s) in %s"):format(#files, dir))
 end
 
 function M.check()
-  local cfg = require("expl").config
+  local cfg = require("cue").config
 
-  health.start("expl: Neovim")
+  health.start("cue: Neovim")
   check_neovim()
 
-  health.start("expl: Claude Code")
+  health.start("cue: Claude Code")
   check_claude(cfg)
 
-  health.start("expl: highlighting")
+  health.start("cue: highlighting")
   check_treesitter()
 
-  health.start("expl: cache")
+  health.start("cue: cache")
   check_cache(cfg)
 end
 
