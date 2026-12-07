@@ -14,7 +14,10 @@ cue-config	cue.txt	/*cue-config*
 cue-config-cache	cue.txt	/*cue-config-cache*
 cue-config-cmd	cue.txt	/*cue-config-cmd*
 cue-config-context_lines	cue.txt	/*cue-config-context_lines*
+cue-config-gemini	cue.txt	/*cue-config-gemini*
+cue-config-lmstudio	cue.txt	/*cue-config-lmstudio*
 cue-config-model	cue.txt	/*cue-config-model*
+cue-config-provider	cue.txt	/*cue-config-provider*
 cue-config-system_prompt	cue.txt	/*cue-config-system_prompt*
 cue-config-write_context_lines	cue.txt	/*cue-config-write_context_lines*
 cue-config-write_prompt	cue.txt	/*cue-config-write_prompt*

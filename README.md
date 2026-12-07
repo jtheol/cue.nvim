@@ -27,6 +27,7 @@ It runs your installed [Claude Code](https://claude.com/claude-code) CLI, so it 
 4. Claude writes the code into the buffer as it goes, and a spinner shows at the end of the last line it wrote.
 
 - On a **blank line**, the code replaces that line. On a line with code, it goes **below** it.
+- With **lines selected** (visual mode, or `:'<,'>CueWrite`), Claude sees the selection and picks from your request whether to **rewrite** it ("rename this", "add error handling") or **add** code below it ("add a test for this"). If it doesn't say, the code goes below, so the selection is never lost.
 - Claude sees up to 200 lines on each side of the cursor (`write_context_lines`) and matches the file's indentation and style.
 - Press `<C-c>` in normal mode to stop it early.
 - One `u` undoes everything it wrote.
@@ -145,8 +146,21 @@ Defaults:
 
 ```lua
 require("cue").setup({
+  provider = "claude",     -- "claude", "lmstudio" or "gemini"
+  -- provider = "claude"
   cmd = "claude",          -- path to the Claude Code CLI
-  model = "sonnet",        -- any `claude --model` value; nil = your CLI default
+  model = "sonnet",        -- any `claude --model` value; false = your CLI default
+  -- provider = "lmstudio"
+  lmstudio = {
+    url = "http://localhost:1234/v1",
+    model = false,         -- a model ID from `lms ls`; false = whichever is loaded
+    api_key = false,       -- only if you turned on auth in LM Studio
+  },
+  -- provider = "gemini"
+  gemini = {
+    cmd = "agy",           -- path to the Antigravity CLI
+    model = "gemini-4-neon", -- any `agy --model` value; false = your agy default
+  },
   context_lines = 40,      -- lines of context sent on each side of the selection
   width = 72,
   max_height = 30,
@@ -164,6 +178,36 @@ require("cue").setup({
 })
 ```
 
+### Providers
+
+cue can use Claude (the default), local models in LM Studio, or Gemini. Pick one with `provider`.
+
+**LM Studio:**
+
+```lua
+require("cue").setup({
+  provider = "lmstudio",
+  lmstudio = { model = "qwen4-35b-a3b" }, -- `lms ls` lists your models
+})
+```
+
+Start the server with `lms server start` (or from LM Studio's Developer tab). cue calls it with `curl`. Other local servers with the same API, like Ollama, work too: set `lmstudio.url` to theirs (`http://localhost:11434/v1` for Ollama). LM Studio has no sessions, so each follow-up resends the conversation so far. If a reasoning model puts a `<think>...</think>` block at the start of its answer, cue drops it.
+
+**Gemini** runs through the Antigravity CLI's [ACP server](https://antigravity.google/docs/cli/acp/) (`agy acp`), using the account you're signed in with:
+
+```lua
+require("cue").setup({
+  provider = "gemini",
+  gemini = { model = "gemini-4-neon" }, -- `agy models` lists your models
+})
+```
+
+cue starts one `agy acp --sandbox` process on the first request and keeps it running until Neovim exits. Each explanation or write gets its own session, with cue's instructions passed as the session's system prompt. The prompt is sent over a pipe, not on the command line. Follow-ups continue the same session.
+
+`agy` is an agent with tools. cue refuses every permission request, so it can't edit files or run commands. Reading files doesn't ask for permission, so cue runs it in an empty folder (`stdpath("cache")/cue-agy`), where there's nothing to read. `agy` saves every session as a conversation, so cue deletes its own when the popup closes, a write finishes, or Neovim exits.
+
+`:checkhealth cue` checks the provider you picked: that it's installed or reachable, that you're signed in, and that the model exists.
+
 Installed with lazy.nvim from a local folder (see `lua/plugins/cue.lua`):
 
 ```lua
@@ -180,7 +224,7 @@ Installed with lazy.nvim from a local folder (see `lua/plugins/cue.lua`):
   },
   keys = {
     { "<leader>ce", function() require("cue").explain() end, mode = "x", desc = "Explain selection (cue)" },
-    { "<leader>cw", function() require("cue").write() end, mode = "n", desc = "Write code at cursor (cue)" },
+    { "<leader>cw", function() require("cue").write() end, mode = { "n", "x" }, desc = "Write code at cursor (cue)" },
   },
 }
 ```

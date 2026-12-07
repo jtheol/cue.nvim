@@ -1,7 +1,7 @@
-*expl.txt*  Explain the selected code with Claude, in a popup
+*cue.txt*  Explain the selected code with Claude, in a popup
 
-                                                            *expl* *expl.nvim*
-expl explains the code you select. The explanation appears in a popup
+                                                              *cue* *cue.nvim*
+cue explains the code you select. The explanation appears in a popup
 next to the selection. Read it, ask a follow-up if you like, press `q` and
 carry on.
 
@@ -9,19 +9,19 @@ It runs your installed Claude Code CLI, so it uses your existing Claude
 subscription. No API key is needed.
 
 ==============================================================================
-CONTENTS                                                       *expl-contents*
+CONTENTS                                                        *cue-contents*
 
-  1. Requirements ............................ |expl-requirements|
-  2. Usage ................................... |expl-usage|
-  3. Popup keys .............................. |expl-keys|
-  4. Commands ................................ |expl-commands|
-  5. Configuration ........................... |expl-config|
-  6. Highlights .............................. |expl-highlights|
-  7. Lua API ................................. |expl-api|
-  8. How it works ............................ |expl-how|
+  1. Requirements ............................. |cue-requirements|
+  2. Usage .................................... |cue-usage|
+  3. Popup keys ............................... |cue-keys|
+  4. Commands ................................. |cue-commands|
+  5. Configuration ............................ |cue-config|
+  6. Highlights ............................... |cue-highlights|
+  7. Lua API .................................. |cue-api|
+  8. How it works ............................. |cue-how|
 
 ==============================================================================
-1. REQUIREMENTS                                            *expl-requirements*
+1. REQUIREMENTS                                             *cue-requirements*
 
 - Neovim 0.10 or newer.
 - The `claude` CLI on your `PATH`, signed in to your Claude account
@@ -30,13 +30,13 @@ CONTENTS                                                       *expl-contents*
   languages you read, for highlighting.
 - Optional: render-markdown.nvim, for extra Markdown styling.
 
-Run `:checkhealth expl` to check all of these.
+Run `:checkhealth cue` to check all of these.
 
 ==============================================================================
-2. USAGE                                                          *expl-usage*
+2. USAGE                                                           *cue-usage*
 
 1. Select code in visual mode (|v|, |V| or |CTRL-V|).
-2. Press your mapping (for example `<leader>ce`), or run |:Expl|.
+2. Press your mapping (for example `<leader>ce`), or run |:Cue|.
 3. The popup opens next to the selection, and the answer appears as Claude
    writes it. A spinner in the title shows it's still working.
 
@@ -45,12 +45,31 @@ otherwise below or above it. It grows to fit the answer, up to `max_height`.
 
 Example mapping with lazy.nvim: >lua
     keys = {
-      { "<leader>ce", function() require("expl").explain() end,
-        mode = "x", desc = "Explain selection (expl)" },
+      { "<leader>ce", function() require("cue").explain() end,
+        mode = "x", desc = "Explain selection (cue)" },
+      { "<leader>cw", function() require("cue").write() end,
+        mode = { "n", "x" }, desc = "Write code at cursor (cue)" },
     },
 <
+                                                                   *cue-write*
+Writing code ~
+1. Put the cursor where the code should go.
+2. Press your mapping (for example `<leader>cw`), or run |:CueWrite|.
+3. Describe the code in the chat box and press <CR>. <S-CR> adds a new
+   line, <C-c> cancels.
+
+On a blank line the code replaces that line. On a line with code it goes
+below it. It appears line by line as Claude writes it, with a spinner at
+the end of the last line. Press <C-c> in normal mode to stop early. A single
+|u| undoes everything that was written.
+
+With lines selected (or a range like `:'<,'>CueWrite`), Claude sees the
+selection and decides from your request whether to rewrite those lines
+("rename this", "add error handling") or add new code below them ("add a
+test for this"). If it doesn't say which, the code is added below, so the
+selection is never lost.
 ==============================================================================
-3. POPUP KEYS                                                      *expl-keys*
+3. POPUP KEYS                                                       *cue-keys*
 
 The popup has focus, so you can scroll it as usual. Extra keys:
 
@@ -64,106 +83,192 @@ Moving to another window also closes it. Closing stops any answer that's
 still coming in.
 
 ==============================================================================
-4. COMMANDS                                                    *expl-commands*
+4. COMMANDS                                                     *cue-commands*
 
-                                                                       *:Expl*
-:Expl                   Explain the last visual selection (uses the |'<| and
+                                                                        *:Cue*
+:Cue                   Explain the last visual selection (uses the |'<| and
                         |'>| marks).
 
-                                                             *:ExplClearCache*
-:ExplClearCache         Delete every cached explanation.
+                                                                   *:CueWrite*
+:[range]CueWrite       Open a chat box at the cursor. Describe some code and
+                        press <CR>; Claude writes it into the buffer. With a
+                        [range], Claude replaces those lines or adds code
+                        below them. See |cue-write|.
 
-                                                            *expl-checkhealth*
-:checkhealth expl       Check Neovim's version, that `claude` is installed and
+                                                              *:CueClearCache*
+:CueClearCache         Delete every cached explanation.
+
+                                                             *cue-checkhealth*
+:checkhealth cue       Check Neovim's version, that `claude` is installed and
                         signed in, the treesitter parsers, and the cache.
 
 ==============================================================================
-5. CONFIGURATION                                                 *expl-config*
+5. CONFIGURATION                                                  *cue-config*
 
-Pass options to `require("expl").setup()`, or as `opts` with lazy.nvim. These
+Pass options to `require("cue").setup()`, or as `opts` with lazy.nvim. These
 are the defaults: >lua
-    require("expl").setup({
+    require("cue").setup({
+      provider = "claude",  -- "claude", "lmstudio" or "gemini"
       cmd = "claude",       -- path to the Claude Code CLI
-      model = "sonnet",     -- any `claude --model` value; nil = CLI default
+      model = "sonnet",     -- any `claude --model` value; false = CLI default
+      lmstudio = {
+        url = "http://localhost:1234/v1",
+        model = false,
+        api_key = false,
+      },
+      gemini = {
+        cmd = "agy",
+        model = "gemini-4-neon",
+      },
       context_lines = 40,   -- lines of context sent on each side
       width = 72,
       max_height = 30,
       border = "rounded",   -- see 'winborder' for the accepted values
       cache = true,         -- reuse answers for identical code
-      highlights = { ... }, -- see |expl-highlights|
+      highlights = { ... }, -- see |cue-highlights|
       system_prompt = [[ ... ]],
     })
 <
-                                                             *expl-config-cmd*
+                                                         *cue-config-provider*
+provider ~
+    Which model service to use:
+      `"claude"`    The Claude Code CLI (`cmd`, `model`). The default.
+      `"lmstudio"`  Local models through LM Studio's server (|cue-config-lmstudio|).
+      `"gemini"`    Gemini through the Antigravity CLI's ACP server,
+                  `agy acp` (|cue-config-gemini|).
+
+                                                         *cue-config-lmstudio*
+lmstudio ~
+    Settings for `provider = "lmstudio"`. Start the server with
+    `lms server start` or from LM Studio's Developer tab. >lua
+    require("cue").setup({
+      provider = "lmstudio",
+      lmstudio = { model = "qwen4-35b-a3b" },  -- `lms ls` lists models
+    })
+<
+      `url`      Default `http://localhost:1234/v1`. Other local servers with
+               the same API work too, e.g. Ollama at
+               `http://localhost:11434/v1`.
+      `model`    Model ID as `lms ls` shows it. `false` uses whichever model
+               is loaded.
+      `api_key`  Only needed if you turned on auth in LM Studio.
+    cue calls the server with `curl`. There are no sessions, so each
+    follow-up resends the conversation so far. A leading
+    `<think>...</think>` block from reasoning models is dropped.
+
+                                                           *cue-config-gemini*
+gemini ~
+    Settings for `provider = "gemini"`, which talks to the Antigravity
+    CLI's ACP server (`agy acp`) with the account you're signed in with. >lua
+    require("cue").setup({
+      provider = "gemini",
+      gemini = { model = "gemini-4-neon" },  -- `agy models` lists models
+    })
+<
+      `cmd`      The `agy` executable. Default `"agy"`.
+      `model`    A model from `agy models`, with or without the effort
+               suffix (`"gemini-4-neon"` or `"gemini-4-neon-low"`).
+               Default `"gemini-4-neon"`. `false` uses your `agy` default.
+
+    One `agy acp --sandbox` process starts on the first request and runs
+    until Neovim exits. Each explanation or write is its own session, with
+    the instructions passed as the session's system prompt. Follow-ups
+    continue the session.
+
+    cue refuses every permission request, so the agent can't edit files or
+    run commands. File reads don't ask for permission, so it runs in an
+    empty folder (`stdpath("cache")/cue-agy`). cue deletes the
+    conversations it creates when the popup closes, a write finishes, or
+    Neovim exits.
+
+                                                              *cue-config-cmd*
 cmd ~
     The Claude Code executable. Use a full path if it isn't on your `PATH`.
 
-                                                           *expl-config-model*
+                                                            *cue-config-model*
 model ~
-    The model to use, such as `"sonnet"`, `"haiku"` or `"opus"`. `nil` uses
-    whatever Claude Code defaults to. A fast model keeps the popup snappy.
+    The model to use, such as `"sonnet"`, `"haiku"` or `"opus"`, or a full
+    model ID. `false` uses whatever Claude Code defaults to. Used for both
+    explaining and writing. A fast model keeps the popup snappy.
 
-                                                   *expl-config-context_lines*
+                                                    *cue-config-context_lines*
 context_lines ~
     How many lines before and after the selection to send along. Claude uses
     them to understand the code, but only explains the selection.
 
-                                                           *expl-config-cache*
+                                                            *cue-config-cache*
 cache ~
-    When true, finished explanations are saved in `stdpath("cache")/expl` and
-    shown again instantly for identical code. See |expl-cache|.
+    When true, finished explanations are saved in `stdpath("cache")/cue` and
+    shown again instantly for identical code. See |cue-cache|.
 
-                                                   *expl-config-system_prompt*
+                                                    *cue-config-system_prompt*
 system_prompt ~
     The instructions that set the style of every answer. The default asks for
     one summary sentence, a few short bullets and an optional "Note:" line,
     in under about 150 words. Changing it also changes the cache key, so old
     answers aren't reused.
 
+                                              *cue-config-write_context_lines*
+write_context_lines ~
+    How many lines before and after the cursor to send when writing code.
+    Default 200.
+
+                                                     *cue-config-write_prompt*
+write_prompt ~
+    The system prompt for |:CueWrite|. The default asks for only the code
+    to insert, with no fences or explanation, matching the file's style.
+
 ==============================================================================
-6. HIGHLIGHTS                                                *expl-highlights*
+6. HIGHLIGHTS                                                 *cue-highlights*
 
 The popup uses these groups. Each defaults to a link to your colorscheme's
 float colors.
 
-  *ExplNormal*    Text and background        (default: |hl-NormalFloat|)
-  *ExplBorder*    Border                     (default: |hl-FloatBorder|)
-  *ExplTitle*     " expl " title             (default: |hl-FloatTitle|)
-  *ExplFooter*    Key hints in the footer    (default: |hl-FloatFooter|)
+  *CueNormal*     Text and background        (default: |hl-NormalFloat|)
+  *CueBorder*     Border                     (default: |hl-FloatBorder|)
+  *CueTitle*      " cue " title              (default: |hl-FloatTitle|)
+  *CueFooter*     Key hints in the footer    (default: |hl-FloatFooter|)
 
 Set them with the `highlights` option. A group you set replaces its default
 completely: >lua
     highlights = {
-      ExplNormal = { fg = "#ededed", bg = "#1f1f1f" },
-      ExplBorder = { fg = "#52a8ff", bg = "#1f1f1f" },
+      CueNormal = { fg = "#ededed", bg = "#1f1f1f" },
+      CueBorder = { fg = "#52a8ff", bg = "#1f1f1f" },
     },
 <
 They're reapplied after every |ColorScheme| event, so switching themes doesn't
 reset them.
 
 ==============================================================================
-7. LUA API                                                          *expl-api*
+7. LUA API                                                           *cue-api*
 
-require("expl").explain()                                     *expl.explain()*
+require("cue").explain()                                       *cue.explain()*
     Explain the current visual selection, or the last one when called
     outside visual mode.
 
-require("expl").follow_up()                                 *expl.follow_up()*
+require("cue").follow_up()                                   *cue.follow_up()*
     Ask a follow-up question in the open popup. Same as `f`.
 
-require("expl").refresh()                                     *expl.refresh()*
+require("cue").refresh()                                       *cue.refresh()*
     Ask again without the cache. Same as `r`.
 
-require("expl").close()                                         *expl.close()*
+require("cue").close()                                           *cue.close()*
     Close the popup and stop any answer in progress.
 
-require("expl").clear_cache()                             *expl.clear_cache()*
-    Delete every cached explanation. Same as |:ExplClearCache|.
+require("cue").write()                                           *cue.write()*
+    Open the chat box at the cursor and write code there. Same as
+    |:CueWrite|.
+
+require("cue").stop_writing()                             *cue.stop_writing()*
+    Stop code that's being written. Same as <C-c> in the buffer.
+
+require("cue").clear_cache()                               *cue.clear_cache()*
+    Delete every cached explanation. Same as |:CueClearCache|.
 
 ==============================================================================
-8. HOW IT WORKS                                                     *expl-how*
+8. HOW IT WORKS                                                      *cue-how*
 
-expl runs `claude -p` in the background, so the editor never freezes. It
+cue runs `claude -p` in the background, so the editor never freezes. It
 sends the file name, filetype, line numbers, the surrounding lines and the
 selection. The answer streams back as JSON events and is added to the popup
 piece by piece.
@@ -172,15 +277,15 @@ Claude gets no tools, MCP servers or Claude Code settings. It runs from
 Neovim's cache folder rather than your project, so it doesn't read project
 files such as `CLAUDE.md`.
 
-                                                                  *expl-cache*
+                                                                   *cue-cache*
 The cache key is a hash of the selected code, the filetype, the model and the
 system prompt. The surrounding lines aren't part of it, so the same code
 gets the same answer even after nearby edits. Errors, cancelled answers and
 follow-ups are never cached. Press `r` to replace a cached answer.
 
-                                                              *expl-follow-up*
+                                                               *cue-follow-up*
 Follow-ups continue the conversation with `claude --resume`. For this, Claude
-Code saves the popup's session while it's open. expl deletes those session
+Code saves the popup's session while it's open. cue deletes those session
 files when the popup closes, or when Neovim quits, so they don't pile up in
 your `claude --resume` history.
 
