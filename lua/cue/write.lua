@@ -34,9 +34,11 @@ local function build_prompt(buf, t, request)
 			get_lines(buf, t.last + 1, math.min(total, t.last + 1 + n)),
 			"```",
 			"",
-			"Decide from the request whether to rewrite the selected lines or add new code after them.",
-			"Before the code, output one line that is exactly <<<REPLACE>>> (your code replaces the whole selection)",
-			"or <<<INSERT>>> (your code goes on the lines after the selection, which stays as is).",
+			"Decide from the request whether to rewrite the selected lines or add new code after them:",
+			"- <<<REPLACE>>>: the request changes the selection (fix, refactor, rename, rewrite, convert, document,",
+			"  add error handling, etc.). Your code replaces the whole selection, so include every selected line you keep.",
+			"- <<<INSERT>>>: the request asks for separate new code. Your code goes after the selection, which stays as is.",
+			"The very first line of your output must be exactly <<<REPLACE>>> or <<<INSERT>>>, then the code.",
 			"",
 			"Write the code for this request:",
 			request,
@@ -118,7 +120,41 @@ local function decide(w, replace)
 	w.start_mark = nil
 end
 
-local function on_line(w, line)
+local LOOKAHEAD = 5
+
+local function directive_of(line)
+	local word = (line:match("^%s*<*%s*(%a+)%s*>*%s*$") or ""):upper()
+	return (word == "REPLACE" or word == "INSERT") and word or nil
+end
+
+local on_line
+
+local function flush_undecided(w)
+	local lines = w.undecided
+	w.undecided = nil
+	decide(w, false)
+	for _, line in ipairs(lines) do
+		on_line(w, line)
+	end
+end
+
+function on_line(w, line)
+	if w.start_mark then
+		local directive = directive_of(line)
+		if directive then
+			w.undecided = nil
+			decide(w, directive == "REPLACE")
+			return
+		end
+		table.insert(w.undecided, line)
+		if not line:match("^%s*$") then
+			w.seen = w.seen + 1
+		end
+		if w.seen >= LOOKAHEAD then
+			flush_undecided(w)
+		end
+		return
+	end
 	if w.fenced then
 		return
 	end
@@ -131,14 +167,6 @@ local function on_line(w, line)
 			table.insert(w.held, line)
 		end
 		return
-	end
-	if w.start_mark then
-		local word = (line:match("^%s*<*%s*(%a+)%s*>*%s*$") or ""):upper()
-		local directive = (word == "REPLACE" or word == "INSERT") and word or nil
-		decide(w, directive == "REPLACE")
-		if directive then
-			return
-		end
 	end
 	for _, held in ipairs(w.held) do
 		insert_line(w, held)
@@ -160,6 +188,7 @@ local function start(buf, t, request)
 	}
 	if t.selected then
 		w.start_mark = vim.api.nvim_buf_set_extmark(buf, ns, t.first, 0, {})
+		w.undecided, w.seen = {}, 0
 	elseif is_blank(buf, t.first) then
 		w.replace = 1
 	end
@@ -203,6 +232,9 @@ local function start(buf, t, request)
 			end
 			if w.pending ~= "" then
 				on_line(w, w.pending)
+			end
+			if w.start_mark then
+				flush_undecided(w)
 			end
 			M.stop()
 			if res.code ~= 0 and not w.failed then
