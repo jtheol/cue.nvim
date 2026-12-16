@@ -1,4 +1,5 @@
 :Cue	cue.txt	/*:Cue*
+:CueAsk	cue.txt	/*:CueAsk*
 :CueClearCache	cue.txt	/*:CueClearCache*
 :CueWrite	cue.txt	/*:CueWrite*
 CueBorder	cue.txt	/*CueBorder*
@@ -7,10 +8,12 @@ CueNormal	cue.txt	/*CueNormal*
 CueTitle	cue.txt	/*CueTitle*
 cue	cue.txt	/*cue*
 cue-api	cue.txt	/*cue-api*
+cue-ask	cue.txt	/*cue-ask*
 cue-cache	cue.txt	/*cue-cache*
 cue-checkhealth	cue.txt	/*cue-checkhealth*
 cue-commands	cue.txt	/*cue-commands*
 cue-config	cue.txt	/*cue-config*
+cue-config-ask_prompt	cue.txt	/*cue-config-ask_prompt*
 cue-config-cache	cue.txt	/*cue-config-cache*
 cue-config-cmd	cue.txt	/*cue-config-cmd*
 cue-config-context_lines	cue.txt	/*cue-config-context_lines*
@@ -29,6 +32,7 @@ cue-keys	cue.txt	/*cue-keys*
 cue-requirements	cue.txt	/*cue-requirements*
 cue-usage	cue.txt	/*cue-usage*
 cue-write	cue.txt	/*cue-write*
+cue.ask()	cue.txt	/*cue.ask()*
 cue.clear_cache()	cue.txt	/*cue.clear_cache()*
 cue.close()	cue.txt	/*cue.close()*
 cue.explain()	cue.txt	/*cue.explain()*

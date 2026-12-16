@@ -5,6 +5,8 @@ local ui = require("cue.ui")
 
 local M = {}
 
+local hl_ns = vim.api.nvim_create_namespace("cue_selection")
+
 local state = {
 	win = nil,
 	buf = nil,
@@ -13,6 +15,8 @@ local state = {
 	session = nil,
 	sessions = {},
 	prompt = nil,
+	system_prompt = nil,
+	question = nil,
 	answer = nil,
 	cache_key = nil,
 	asking = false,
@@ -49,10 +53,11 @@ function M.close()
 		llm.delete_sessions(ids)
 	end, 500)
 	state.win, state.buf, state.session, state.sessions = nil, nil, nil, {}
-	state.prompt, state.answer, state.cache_key, state.asking = nil, nil, nil, false
+	state.prompt, state.system_prompt, state.question = nil, nil, nil
+	state.answer, state.cache_key, state.asking = nil, nil, false
 end
 
-local function get_selection()
+local function get_selection(range)
 	local mode = vim.fn.mode()
 	local vpos, cpos
 	if mode:match("^[vV\22]") then
@@ -60,23 +65,68 @@ local function get_selection()
 	else
 		mode = vim.fn.visualmode()
 		vpos, cpos = vim.fn.getpos("'<"), vim.fn.getpos("'>")
+		if range then
+			local ms, me = math.min(vpos[2], cpos[2]), math.max(vpos[2], cpos[2])
+			if range[1] ~= ms or range[2] ~= me then
+				local srow, erow = math.min(range[1], range[2]), math.max(range[1], range[2])
+				local lines = vim.api.nvim_buf_get_lines(0, srow - 1, erow, false)
+				return table.concat(lines, "\n"), srow, erow, nil, true
+			end
+		end
+	end
+	local srow, erow = math.min(vpos[2], cpos[2]), math.max(vpos[2], cpos[2])
+	if srow == 0 or erow == 0 then
+		return nil
+	end
+	if mode == "" then
+		mode = "v"
 	end
 	local lines = vim.fn.getregion(vpos, cpos, { type = mode })
-	local srow, erow = math.min(vpos[2], cpos[2]), math.max(vpos[2], cpos[2])
-	return table.concat(lines, "\n"), srow, erow
+	local region = vim.fn.getregionpos(vpos, cpos, { type = mode })
+	return table.concat(lines, "\n"), srow, erow, region, mode == "V"
 end
 
-local function build_prompt(code, srow, erow)
-	local buf = vim.api.nvim_get_current_buf()
+local function highlight_selection(buf, srow, erow, region, linewise)
+	vim.api.nvim_buf_clear_namespace(buf, hl_ns, 0, -1)
+	if region then
+		for _, pair in ipairs(region) do
+			local r = pair[1][2] - 1
+			local line = vim.api.nvim_buf_get_lines(buf, r, r + 1, false)[1] or ""
+			local c1 = math.max(0, math.min(pair[1][3] - 1, #line))
+			local c2 = math.max(c1, math.min(pair[2][3], #line))
+			pcall(vim.api.nvim_buf_set_extmark, buf, hl_ns, r, c1, {
+				end_row = r,
+				end_col = c2,
+				hl_group = "Visual",
+				hl_eol = linewise,
+			})
+		end
+	else
+		pcall(vim.api.nvim_buf_set_extmark, buf, hl_ns, srow - 1, 0, {
+			end_row = erow,
+			end_col = 0,
+			hl_group = "Visual",
+			hl_eol = true,
+		})
+	end
+	return function()
+		if vim.api.nvim_buf_is_valid(buf) then
+			vim.api.nvim_buf_clear_namespace(buf, hl_ns, 0, -1)
+		end
+	end
+end
+
+local function build_prompt(buf, code, srow, erow, question)
 	local n = config.options.context_lines
 	local total = vim.api.nvim_buf_line_count(buf)
 	local before = vim.api.nvim_buf_get_lines(buf, math.max(0, srow - 1 - n), srow - 1, false)
 	local after = vim.api.nvim_buf_get_lines(buf, erow, math.min(total, erow + n), false)
 	local ft = vim.bo[buf].filetype
-	local name = vim.fn.expand("%:t")
+	local name = vim.api.nvim_buf_get_name(buf)
+	name = name ~= "" and vim.fn.fnamemodify(name, ":t") or "[No Name]"
 
-	return table.concat({
-		("File: %s (%s), lines %d-%d"):format(name ~= "" and name or "[No Name]", ft, srow, erow),
+	local parts = {
+		("File: %s (%s), lines %d-%d"):format(name, ft, srow, erow),
 		"",
 		"Surrounding context (for reference only):",
 		"```" .. ft,
@@ -85,11 +135,26 @@ local function build_prompt(code, srow, erow)
 		table.concat(after, "\n"),
 		"```",
 		"",
-		"Explain this selection:",
-		"```" .. ft,
-		code,
-		"```",
-	}, "\n")
+	}
+	if question then
+		vim.list_extend(parts, {
+			"Selected text:",
+			"```" .. ft,
+			code,
+			"```",
+			"",
+			"Question:",
+			question,
+		})
+	else
+		vim.list_extend(parts, {
+			"Explain this selection:",
+			"```" .. ft,
+			code,
+			"```",
+		})
+	end
+	return table.concat(parts, "\n")
 end
 
 local function cache_key(code)
@@ -240,7 +305,7 @@ local function run(stdin, resume, on_done)
 	local job
 	job = llm.spawn({
 		stdin = stdin,
-		system_prompt = config.options.system_prompt,
+		system_prompt = state.system_prompt or config.options.system_prompt,
 		resume = resume,
 		on_init = function(id)
 			if state.job == job then
@@ -277,7 +342,11 @@ local function run(stdin, resume, on_done)
 	state.job = job
 end
 
-local function ask(stdin)
+local function question_header(question)
+	return "**You:** " .. question .. "\n\n"
+end
+
+local function send(stdin)
 	run(stdin, nil, function(ok, text)
 		if ok then
 			state.answer = text
@@ -303,14 +372,14 @@ function M.follow_up()
 		if not question or vim.trim(question) == "" then
 			return
 		end
-		append("\n\n---\n\n**You:** " .. question .. "\n\n")
+		append("\n\n---\n\n" .. question_header(question))
 
 		local stdin, resume = question, state.session
 		if not resume then
 			stdin = table.concat({
 				state.prompt,
 				"",
-				"You already explained it like this:",
+				"You already answered like this:",
 				state.answer or "",
 				"",
 				"Follow-up question: " .. question,
@@ -329,23 +398,31 @@ function M.refresh()
 	if not is_open() or state.job or not state.prompt then
 		return
 	end
-	set_lines({ "" })
-	ask(state.prompt)
+	state.session = nil
+	set_lines(state.question and vim.split(question_header(state.question), "\n", { plain = true }) or { "" })
+	send(state.prompt)
 end
 
-function M.explain()
+function M.explain(range)
 	if not llm.available() then
 		return
 	end
 	M.close()
 
-	local code, srow, erow = get_selection()
-	local prompt = build_prompt(code, srow, erow)
+	local buf = vim.api.nvim_get_current_buf()
+	local code, srow, erow = get_selection(range)
+	if not code then
+		vim.notify("cue: no selection", vim.log.levels.WARN)
+		return
+	end
+	local prompt = build_prompt(buf, code, srow, erow)
 	local key = cache_key(code)
-	vim.api.nvim_feedkeys(vim.keycode("<Esc>"), "nx", false)
+	if vim.fn.mode():match("^[vV\22]") then
+		vim.api.nvim_feedkeys(vim.keycode("<Esc>"), "nx", false)
+	end
 
 	open_window(srow, erow)
-	state.prompt, state.cache_key = prompt, key
+	state.prompt, state.system_prompt, state.question, state.cache_key = prompt, config.options.system_prompt, nil, key
 
 	local cached = config.options.cache and cache.read(key)
 	if cached then
@@ -354,7 +431,55 @@ function M.explain()
 		idle_chrome(true)
 		return
 	end
-	ask(prompt)
+	send(prompt)
+end
+
+function M.ask(question, range)
+	if not llm.available() then
+		return
+	end
+	M.close()
+
+	local buf, win = vim.api.nvim_get_current_buf(), vim.api.nvim_get_current_win()
+	local code, srow, erow, region, linewise = get_selection(range)
+	if not code then
+		vim.notify("cue: no selection", vim.log.levels.WARN)
+		return
+	end
+	if vim.fn.mode():match("^[vV\22]") then
+		vim.api.nvim_feedkeys(vim.keycode("<Esc>"), "nx", false)
+	end
+
+	local function submit(q)
+		q = vim.trim(q or "")
+		if q == "" or not vim.api.nvim_buf_is_valid(buf) then
+			return
+		end
+		local prompt = build_prompt(buf, code, srow, erow, q)
+		M.close()
+		if vim.api.nvim_win_is_valid(win) then
+			vim.api.nvim_set_current_win(win)
+		end
+		open_window(srow, erow)
+		state.prompt, state.system_prompt, state.question, state.cache_key = prompt, config.options.ask_prompt, q, nil
+		set_lines(vim.split(question_header(q), "\n", { plain = true }))
+		send(prompt)
+	end
+
+	if question and vim.trim(question) ~= "" then
+		submit(question)
+		return
+	end
+
+	local clear_hl = highlight_selection(buf, srow, erow, region, linewise)
+	local title = srow == erow and (" cue ask · line %d "):format(srow)
+		or (" cue ask · lines %d-%d "):format(srow, erow)
+	ui.input({
+		title = title,
+		footer = " ⏎ ask · <C-c> cancel ",
+		win = win,
+		on_close = clear_hl,
+	}, submit)
 end
 
 return M

@@ -9,6 +9,7 @@ local M = {}
 M.config = config.options
 
 M.explain = explain.explain
+M.ask = explain.ask
 M.follow_up = explain.follow_up
 M.refresh = explain.refresh
 M.close = explain.close
@@ -40,9 +41,12 @@ function M.setup(opts)
 			llm.delete_sessions(explain.sessions(), true)
 		end,
 	})
-	vim.api.nvim_create_user_command("Cue", function()
-		M.explain()
+	vim.api.nvim_create_user_command("Cue", function(o)
+		M.explain(o.range > 0 and { o.line1, o.line2 } or nil)
 	end, { range = true, desc = "Explain selection" })
+	vim.api.nvim_create_user_command("CueAsk", function(o)
+		M.ask(o.args ~= "" and o.args or nil, o.range > 0 and { o.line1, o.line2 } or nil)
+	end, { range = true, nargs = "*", desc = "Ask a question about the selection" })
 	vim.api.nvim_create_user_command("CueWrite", function(o)
 		M.write(o.range > 0 and { o.line1, o.line2 } or nil)
 	end, { range = true, desc = "Write code at the cursor or for the selected lines" })

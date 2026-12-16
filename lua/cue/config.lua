@@ -36,6 +36,13 @@ Rules:
 - Do not include a preamble and do not repeat the input code.
 - Stay under 150 words unless the code is genuinely complex.
 - For follow-up questions, answer only what was asked using the same concise style (skip the template above).]],
+	ask_prompt = [[Answer the user's question about the selected text. Be plain, direct, and concise.
+
+Rules:
+- Use Markdown.
+- Put variable, function, and type names in `backticks`.
+- Do not include a preamble and do not repeat the input code.
+- Answer only what was asked; stay concise unless the question needs more detail.]],
 	write_context_lines = 200,
 	write_prompt = [[You write code that is inserted directly into a file, at the <<< WRITE HERE >>> marker or in place of or after the selected lines.
 

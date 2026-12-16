@@ -47,10 +47,24 @@ Example mapping with lazy.nvim: >lua
     keys = {
       { "<leader>ce", function() require("cue").explain() end,
         mode = "x", desc = "Explain selection (cue)" },
+      { "<leader>ca", function() require("cue").ask() end,
+        mode = "x", desc = "Ask about selection (cue)" },
       { "<leader>cw", function() require("cue").write() end,
         mode = { "n", "x" }, desc = "Write code at cursor (cue)" },
     },
 <
+                                                                     *cue-ask*
+Asking a question directly ~
+1. Select code in visual mode (|v|, |V| or |CTRL-V|).
+2. Press your mapping (for example `<leader>ca`), or run |:CueAsk|.
+3. Type your question in the input box and press <CR>. <S-CR> adds a new
+   line, <C-c> cancels. The selection stays highlighted while you type.
+
+You can also pass the question right on the command line (for example
+`:'<,'>CueAsk why is this async?`) to skip the input box. The answer streams
+into the same popup, where `f`, `r`, `q` and `<Esc>` work as usual. Direct
+questions aren't cached.
+
                                                                    *cue-write*
 Writing code ~
 1. Put the cursor where the code should go.
@@ -86,8 +100,14 @@ still coming in.
 4. COMMANDS                                                     *cue-commands*
 
                                                                         *:Cue*
-:Cue                   Explain the last visual selection (uses the |'<| and
-                        |'>| marks).
+:[range]Cue            Explain the last visual selection (uses the |'<| and
+                        |'>| marks), or the given [range].
+
+                                                                     *:CueAsk*
+:[range]CueAsk [question]
+                        Ask a question directly about the selection (or the
+                        given [range]). Opens an input box unless [question]
+                        is given. See |cue-ask|.
 
                                                                    *:CueWrite*
 :[range]CueWrite       Open a chat box at the cursor. Describe some code and
@@ -127,6 +147,7 @@ are the defaults: >lua
       cache = true,         -- reuse answers for identical code
       highlights = { ... }, -- see |cue-highlights|
       system_prompt = [[ ... ]],
+      ask_prompt = [[ ... ]],
     })
 <
                                                          *cue-config-provider*
@@ -208,6 +229,11 @@ system_prompt ~
     in under about 150 words. Changing it also changes the cache key, so old
     answers aren't reused.
 
+                                                        *cue-config-ask_prompt*
+ask_prompt ~
+    The system prompt for |:CueAsk|. The default asks for a plain, direct,
+    concise Markdown answer to the user's question about the selection.
+
                                               *cue-config-write_context_lines*
 write_context_lines ~
     How many lines before and after the cursor to send when writing code.
@@ -242,9 +268,13 @@ reset them.
 ==============================================================================
 7. LUA API                                                           *cue-api*
 
-require("cue").explain()                                       *cue.explain()*
+require("cue").explain([range])                                *cue.explain()*
     Explain the current visual selection, or the last one when called
     outside visual mode.
+
+require("cue").ask([question], [range])                            *cue.ask()*
+    Ask a question directly about the current visual selection (or the last
+    one outside visual mode). Opens an input box unless `question` is given.
 
 require("cue").follow_up()                                   *cue.follow_up()*
     Ask a follow-up question in the open popup. Same as `f`.
