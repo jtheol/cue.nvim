@@ -47,7 +47,7 @@ Example mapping with lazy.nvim: >lua
     keys = {
       { "<leader>ce", function() require("cue").explain() end,
         mode = "x", desc = "Explain selection (cue)" },
-      { "<leader>ca", function() require("cue").ask() end,
+      { "<leader>cq", function() require("cue").ask() end,
         mode = "x", desc = "Ask about selection (cue)" },
       { "<leader>cw", function() require("cue").write() end,
         mode = { "n", "x" }, desc = "Write code at cursor (cue)" },
@@ -56,7 +56,7 @@ Example mapping with lazy.nvim: >lua
                                                                      *cue-ask*
 Asking a question directly ~
 1. Select code in visual mode (|v|, |V| or |CTRL-V|).
-2. Press your mapping (for example `<leader>ca`), or run |:CueAsk|.
+2. Press your mapping (for example `<leader>cq`), or run |:CueAsk|.
 3. Type your question in the input box and press <CR>. <S-CR> adds a new
    line, <C-c> cancels. The selection stays highlighted while you type.
 

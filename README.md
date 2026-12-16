@@ -22,7 +22,7 @@ It runs your installed [Claude Code](https://claude.com/claude-code) CLI, so it 
 ### Asking a question directly
 
 1. Select some code in visual mode (`v`, `V` or `<C-v>`).
-2. Press `<leader>ca`, or run `:CueAsk` (or `:CueAsk why is this async?` to skip the prompt box).
+2. Press `<leader>cq`, or run `:CueAsk` (or `:CueAsk why is this async?` to skip the prompt box).
 3. Type your question in the input box and press `<CR>` (`<S-CR>` adds a new line, `<C-c>` cancels). The selection stays highlighted while you type.
 4. The answer streams into the same popup, where `f`, `r`, `q` and `<Esc>` all work as usual. Direct questions aren't cached.
 
@@ -232,7 +232,7 @@ Installed with lazy.nvim from a local folder (see `lua/plugins/cue.lua`):
   },
   keys = {
     { "<leader>ce", function() require("cue").explain() end, mode = "x", desc = "Explain selection (cue)" },
-    { "<leader>ca", function() require("cue").ask() end, mode = "x", desc = "Ask about selection (cue)" },
+    { "<leader>cq", function() require("cue").ask() end, mode = "x", desc = "Ask about selection (cue)" },
     { "<leader>cw", function() require("cue").write() end, mode = { "n", "x" }, desc = "Write code at cursor (cue)" },
   },
 }
